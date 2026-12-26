@@ -45,3 +45,11 @@ header{padding:18px 3%;gap:5px}header .place{font-size:16px;letter-spacing:-.04e
 }
 
 #stop20 img,#stop21 img{object-position:50% 6%}#stop19 img{object-position:50% 22%}
+
+.spatial #collection,.spatial .pager{display:none}
+#visits{position:absolute;top:14%;right:4%;z-index:6;gap:6px}#visits button,#galleryBack{border:1px solid #ffffff50;background:#092824ac;font-size:13px;padding:11px 16px}
+#stage input[type=range]{background:transparent}
+#stage #wing{top:14%}
+@media(max-width:850px){#visits,#galleryBack{top:9%}#visits button,#galleryBack{padding:9px 13px;font-size:12px}#stage #wing{top:15.5%}#visits{right:3%}}
+@media(max-height:610px){header{padding:8px 4%}#visits,#galleryBack{top:12%}#stage #wing{top:12%}#visits button,#galleryBack{padding:7px 10px;font-size:11px}}
+@media(max-width:610px) and (max-height:650px){#stage #wing{top:18%}#visits,#galleryBack{top:10%}}

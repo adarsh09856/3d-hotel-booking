@@ -13,10 +13,12 @@ if(window.top===window){
 let unavailable=false;try{render=world(v)}catch(e){document.querySelector("#loading")?.remove();console.error(e);panel.innerHTML='<h2>Turn on hardware acceleration to explore the hotel in WebGL 2.</h2>';unavailable=true;render=Object.assign(()=>[],{ready:Promise.resolve()})}
 let wing=0,venue=0,served=-1
 let state=exterior(.43,0,38),mode='island',action,start,view=0,last=0,dirty=true
-function size(){let d=Math.min(1.75,Math.max(1.15,devicePixelRatio),1380/innerWidth,1320/innerHeight);v.width=Math.round(innerWidth*d);v.height=Math.round(innerHeight*d);dirty=true}
+let renderScale=1,lateFrames=0
+function size(){let d=renderScale*Math.min(1.75,Math.max(1.15,devicePixelRatio),1380/innerWidth,1320/innerHeight);v.width=Math.round(innerWidth*d);v.height=Math.round(innerHeight*d);dirty=true}
 onresize=size
+const center=i=>[0,-31,31][i]
 function draw(t){
- state.wing=wing;state.served=served;const pts=render(state,v.width,v.height,t)
+ state.wing=wing;state.served=served;const pts=render({...state,offset:state.offset??center(wing)},v.width,v.height,t)
  pts.forEach(([x,y],i)=>{let el=spots.children[i];if(el){el.style.left=Math.max(38/innerWidth,Math.min(1-38/innerWidth,x/v.width))*100+'%';el.style.top=Math.max(.14,Math.min(.72,y/v.height))*100+'%'}})
 }
 let targetPose=null,previousTime=0
@@ -34,6 +36,11 @@ function loop(t){
  const dt=Math.min(56,Math.max(1,t-previousTime))
  previousTime=t
  if(!spatial){requestAnimationFrame(loop);return}
+ // Adapt the drawing buffer on slower GPUs without changing the CSS or touch targets.
+ if(!dialog.open&&!document.hidden&&spatial&&t>2400&&renderScale>.77){
+ lateFrames=dt>44?lateFrames+1:Math.max(0,lateFrames-1)
+ if(lateFrames>16){renderScale*=.875;lateFrames=0;size()}
+ }
  scrub(dt)
  if(targetPose){
   const factor=reduced.matches?1:1-Math.exp(-dt/48)
@@ -53,18 +60,18 @@ function loop(t){
   dirty=true
   if(u===1){effects.delete(key);ui()}
  }
- if(spatial&&(dirty||(!dialog.open&&t-last>32))){draw(t/1000);last=t;dirty=false}
+ if(spatial&&(dirty||(!dialog.open&&t-last>32&&!(mode==='tour'&&state.z<0&&Math.cos(state.yaw)>.68)))){draw(t/1000);last=t;dirty=false}
  requestAnimationFrame(loop)}
 function move(to,ms,done){
- const a={...state}
+ const a={...state,offset:state.offset??center(wing)}
  animate(t=>{let result=blend(a,to,ease(t))
  for(let k of ['night','open'])if(!(k in to))result[k]=state[k]
  return result},ms,done)
 }
-function venuePose(n){return {...exterior(0,0,18),x:n?19:-19,y:1.48,z:n?18.67:16.86,pitch:-.066,fov:51,wide:20}}
+function venuePose(n){return {...exterior(0,0,18),offset:0,x:n?19:-19.17,y:1.47,z:n?17.66:15.86,pitch:-.074,fov:49,wide:20}}
 function venueFlight(from,end,t){
  // Move through the open side of each pavilion, clear of the roof.
- let x=ease(t),inv=1-x,p=blend(from,end,x)
+ let x=ease(t),inv=1-x,p=blend(from,end,x);p.offset=(from.offset??center(wing))*inv+(end.offset??center(wing))*x
  const along=(a,b,c,d)=>inv**3*a+3*inv**2*x*b+3*inv*x*x*c+x**3*d
  p.x=along(from.x,from.x,end.x,end.x)
  p.y=along(from.y,from.y+.38,end.y+.26,end.y)
@@ -72,9 +79,10 @@ function venueFlight(from,end,t){
  return p
 }
 function visit(n){
- activate();scrubbing=false;path.hidden=true
+ activate();scrubbing=false;path.hidden=false
  dialog.close()
- const inside=mode==='tour',from={...state},end=venuePose(n),a=exterior(),base=suite(state.room)
+ if(mode==='tour'||mode==='island'||mode==='model')pathIndex=wing*6+state.room
+ const inside=mode==='tour',from={...state},end=venuePose(n),a={...exterior(),offset:center(wing)},base=suite(state.room)
  from.yaw=base.yaw+Math.atan2(Math.sin(from.yaw-base.yaw),Math.cos(from.yaw-base.yaw))
  venue=n;lock()
  animate(t=>{
@@ -85,14 +93,20 @@ function visit(n){
  },inside?5250:2800,()=>{mode='venue';ui()})
 }
 function ui(){
- path.hidden=mode==='venue';if(!scrubbing)path.value=mode==='tour'?[.52,.82,1][view]:0
+ path.hidden=false
+ if(!scrubbing&&mode!=='flight'){
+ route=routeGoal=mode==='venue'?(venue?2.45:1.68):mode==='tour'?[.52,.82,1][view]:0
+ path.value=route
+ }
+ $('#galleryBack').hidden=mode==='island'
+
  const bar=$('#wing')
  bar.hidden=!['island','model'].includes(mode)
  if(!bar.hidden){bar.innerHTML=wings.map((w,i)=>'<button class="'+(i===wing?'active':'')+'">'+w+'</button>').join('')
- ;[...bar.children].forEach((b,i)=>b.onclick=()=>{wing=i;ui();move(exterior([.18,-.16,.06][i],mode==='model'?1:0,32),850)})}
+ ;[...bar.children].forEach((b,i)=>b.onclick=()=>{const src=state.offset??center(wing);wing=i;state.offset=src;ui();move({...exterior([.18,-.13,.13][i],mode==='model'?1:0,34),offset:center(i)},1500)})}
  if(mode==='venue'){
- document.querySelector('aside').hidden=true;spots.replaceChildren()
- panel.innerHTML='<div><small>Guest services</small><h1>'+(venue?'The restaurant':'Reception')+'</h1><p>Drag to look around</p></div><nav><button id="resort">Resort</button><button id="other">'+(venue?'Reception':'Restaurant')+'</button><button class="primary" id="deskAction">'+(venue?'Order to room':'Guest desk')+'</button></nav>'
+ document.querySelector('aside').hidden=false;spots.replaceChildren()
+ panel.innerHTML='<div><small>Guest services</small><h1>'+(venue?'The restaurant':'Reception')+'</h1><p>Drag to look · Tap the '+(venue?'waiter':'host')+' for service</p></div><nav><button id="resort">Resort</button><button id="other">'+(venue?'Reception':'Restaurant')+'</button><button class="primary" id="deskAction">'+(venue?'Order to room':'Guest desk')+'</button></nav>'
  $('#resort').onclick=()=>go('island')
  $('#other').onclick=()=>visit(1-venue)
  $('#deskAction').onclick=venue?menuView:reception
@@ -103,7 +117,7 @@ function ui(){
  spots.innerHTML=tour?'':rooms.slice(wing*6,wing*6+6).map(([name],i)=>'<button aria-label="Enter '+name+'">'+num(wing*6+i)+'</button>').join('')
  ;[...spots.children].forEach((el,i)=>el.onclick=()=>enter(i))
  let b=(id,label,p=false)=>'<button id="'+id+'" class="'+(p?'primary':'')+'">'+label+'</button>'
- panel.innerHTML='<div><small>'+(tour?'Suite '+num(wing*6+room)+'　/　'+desc:island?'Resort collection　 /　 18 suites':'Drag to rotate　 /　 Tap a floor')+'</small><h1>'+(tour?title:island?'Choose your view.':'Explore the suites.')+'</h1><p>'+(tour?money(price)+' / night · Scroll to tour · Drag to look':island?'Scroll to fly in or tap a suite.':'Two suites per floor in each wing.')+'</p></div><nav>'+(tour?b('back','Resort')+b('next','Next suite ↗')+b('reserve','Reserve →',true):b('toggle',island?'Lift the roof ↗':'← Resort',true)+b('list','Find rooms')+(island?'':b('orbit','Rotate ↻')))+'</nav>'+(tour?'<nav class="tour">'+b('fabric',open>.5?'Close curtains':'Open curtains')+b('sun',night>.5?'Daylight':'Sunset')+b('look',['Ocean view','Terrace','Room view'][view])+'</nav>':'')
+ panel.innerHTML='<div><small>'+(tour?'Suite '+num(wing*6+room)+'　/　'+desc:island?'Resort collection　 /　 18 suites':'Drag to rotate　 /　 Tap a floor')+'</small><h1>'+(tour?title:island?'Choose your view.':'Explore the suites.')+'</h1><p>'+(tour?money(price)+' / night · Scroll to tour · Drag to look':island?'Scroll to fly inside or choose a suite.':'Two suites per floor in each wing.')+'</p></div><nav>'+(tour?b('back','Resort')+b('next','Next suite ↗')+b('reserve','Reserve →',true):b('toggle',island?'Lift the roof ↗':'← Resort',true)+b('list','Find rooms')+(island?'':b('orbit','Rotate ↻')))+'</nav>'+(tour?'<nav class="tour">'+b('fabric',open>.5?'Close curtains':'Open curtains')+b('sun',night>.5?'Daylight':'Sunset')+b('look',['Ocean view','Terrace','Room view'][view])+'</nav>':'')
  if(!tour){$('#toggle').onclick=()=>go(island?'model':'island');$('#list').onclick=list;if(!island)$('#orbit').onclick=()=>{let a=state.yaw;animate(t=>exterior(a+(.45-a)*ease(t)-.48*Math.sin(t*Math.PI),1,30),4200)}}
  else{
  $('#back').onclick=()=>go('island');$('#next').onclick=()=>{if(room===5)wing=(wing+1)%3;enter((room+1)%6)};$('#reserve').onclick=book
@@ -113,11 +127,17 @@ function ui(){
  }
  dirty=true
 }
-function lock(){$("#wing").hidden=true;effects.clear();document.querySelector('aside').hidden=true;panel.replaceChildren();spots.replaceChildren();mode='flight';start=null}
+function lock(){$('#galleryBack').hidden=false;$("#wing").hidden=true;effects.clear();document.querySelector('aside').hidden=true;panel.replaceChildren();spots.replaceChildren();mode='flight';start=null}
 function go(next){
+ if(mode==='flight'){
+ if(action){action=null;mode='island';scrubbing=false;lock();move({...aerial(),offset:center(wing)},1450,()=>{mode='island';ui()})}
+ else drive(0)
+ return
+ }
  scrubbing=false
  let a={...state},outside=mode!=='tour',lobby=mode==='venue';lock()
  let end=exterior(next==='model'?-.29:.18,next==='model'?1:0,next==='model'?29:31)
+ if(next==='island')end={...aerial(),offset:center(wing),room:pathIndex%6}
  if(!outside){a.yaw=.78+Math.atan2(Math.sin(a.yaw-.78),Math.cos(a.yaw-.78));let e=suite(a.room)
  animate(t=>t<.38?blend(a,e,ease(t/.38)):fly(end,a.room,1-(t-.38)/.62),3250,()=>{mode=next;ui()})}
  else if(lobby)animate(t=>venueFlight(a,end,t),2400,()=>{mode=next;ui()})
@@ -126,27 +146,64 @@ function go(next){
 function enter(room,after){
  activate();scrubbing=false;path.hidden=false
  dialog.close();let a={...state},inside=mode==='tour',lobby=mode==='venue';lock();view=0
+ pathIndex=wing*6+room
+ routeStart={...aerial(),offset:center(wing)}
  if(inside){let e=suite(a.room),mid=exterior(-.18,0,27);mid.y=12;mid.pitch=-.24;a.yaw=.78+Math.atan2(Math.sin(a.yaw-.78),Math.cos(a.yaw-.78))
- animate(t=>t<.22?blend(a,e,ease(t/.22)):t<.61?fly(mid,a.room,1-(t-.22)/.39):fly(mid,room,(t-.61)/.39),5700,()=>{mode='tour';ui();after?.()})}
+ animate(t=>{
+ const p=t<.22?blend(a,e,ease(t/.22)):t<.61?fly(mid,a.room,1-(t-.22)/.39):fly(mid,room,(t-.61)/.39)
+ const old=a.offset??center(a.wing??wing)
+ p.offset=old+(center(wing)-old)*ease((t-.44)/.34)
+ return p
+ },5700,()=>{mode='tour';ui();after?.()})}
  else if(lobby)animate(t=>t<.4?venueFlight(a,exterior(),t/.4):fly(exterior(),room,(t-.4)/.6),5200,()=>{mode='tour';ui();after?.()})
- else animate(t=>fly(a,room,t),3900,()=>{mode='tour';ui();after?.()})
+ else{
+ // A wheel event during arrival can take over from this exact position.
+ routeStart={...a,offset:a.offset??center(a.wing??wing)}
+ animate(t=>{
+ route=routeGoal=.52*t;path.value=route
+ return pathState(route,pathIndex)
+ },3900,()=>{mode='tour';ui();after?.()})
+ }
 }
 const clamp=(x,l,h)=>Math.max(l,Math.min(x,h))
-v.onpointerdown=e=>{if(mode==='flight')return;scrubbing=false;if(action&&mode==='tour')ui();action=null;targetPose=null;v.setPointerCapture(e.pointerId);start=[e.clientX,e.clientY,{...state}]}
+v.onpointerdown=e=>{if(mode==='flight'||e.button!==0)return;scrubbing=false;if(action&&mode==='tour')ui();action=null;targetPose=null;v.setPointerCapture(e.pointerId);start=[e.clientX,e.clientY,{...state}]}
 v.onpointermove=e=>{if(!start)return
  let [x,y,a]=start,dx=e.clientX-x,dy=e.clientY-y
  if(mode==='tour'||mode==='venue'){targetPose={yaw:a.yaw+dx*.006,pitch:clamp(a.pitch+dy*.005,-1.23,1.2)}}
  else {let angle=clamp(a.yaw-dx*.004,-.55,.55);const {x,z}=exterior(angle,a.spread,Math.hypot(a.x,a.z));targetPose={x,z,yaw:angle,pitch:clamp(a.pitch+dy*.001,-.44,-.26)}}
  dirty=true}
+// The signposted suites, adjacent wings and staff respond directly to taps.
+function pick(e){
+ const r=v.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*2-1,y=1-(e.clientY-r.top)/r.height*2
+ if(mode==='island'||mode==='model')return render.pickRoom(x,y)
+ if(mode==='venue'&&render.pickStaff(x,y))return 18
+ return -1
+}
+v.addEventListener('pointermove',e=>{
+ if(!start&&spatial&&!action&&!scrubbing&&e.pointerType==='mouse')v.style.cursor=pick(e)>=0?'pointer':'grab'
+})
+v.onpointerup=e=>{
+ if(!start||Math.hypot(start[0]-e.clientX,start[1]-e.clientY)>6)return
+ const choice=pick(e)
+ start=null;v.style.cursor='grab'
+ if(choice===18){venue?menuView():reception();return}
+ if(choice>=0){wing=Math.floor(choice/6);enter(choice%6)}
+}
 v.onlostpointercapture=()=>start=null
+v.onpointercancel=()=>{start=null;touch=null}
 function walk(forward,right){
- if(mode!=='tour'||dialog.open)return
+ if(dialog.open||!(mode==='tour'||mode==='venue'))return
  const {x,z,yaw}={...state,...targetPose}
+ if(mode==='venue'){
+ const cx=venue?19:-19
+ targetPose={...targetPose,x:clamp(x-forward*Math.sin(yaw)+right*Math.cos(yaw),cx-(venue?.86:2.47),cx+(venue?.86:2.47)),z:clamp(z-forward*Math.cos(yaw)-right*Math.sin(yaw),venue?15.65:13.89,18.04)}
+ action=null;return
+ }
  let origin=bay(state.room),nx=clamp(x-origin-forward*Math.sin(yaw)+right*Math.cos(yaw),-4.77,4.82),nz=clamp(z-forward*Math.cos(yaw)-right*Math.sin(yaw),-5.12,3.74)
  if((nx<.54&&nz< -1.78)||(nx>2.18&&nz<-.18)||(nz>.15&&(nx<1.04||nx>1.84))||(Math.abs(nz)<.4&&state.open<.65))return
  action=null;targetPose={...targetPose,x:nx+origin,z:nz}}
 document.querySelectorAll('aside button').forEach((b,i)=>b.onclick=()=>walk(i?-.65:.65,0));onkeydown=e=>{if(!spatial||e.target===path)return;let dir={ArrowUp:[.38,0],ArrowDown:[-.38,0],ArrowLeft:[0,-.38],ArrowRight:[0,.38],w:[.38,0],s:[-.38,0],a:[0,-.38],d:[0,.38]}[e.key];if(dir&&!dialog.open){e.preventDefault();walk(...dir)}}
-// The page uses native vertical scrolling. WebGL only runs in the dedicated walkthrough.
+// WebGL is the default. Only use stills if WebGL cannot initialize.
 const collection=$('#collection'),stage=$('#stage'),path=$('#path')
 const scenes=['resort',...rooms.map((r,i)=>'suite'+i),'lobby','waiter','dining']
 const focus=[49,29,36,52,30,41,39,39,58,36,36,50,40,33,58,35,40,25,42,53,50,54]
@@ -162,7 +219,7 @@ function pageMarkup(i){
  ['In-room dining','A slow morning.','Order breakfast from the comfort of your suite.','Back to top','My stays →']
  return '<div class="page" id="stop'+i+'">'+picture(i)+'<div class="story"><div><small>'+tag+'</small><h1>'+title+'</h1><p>'+sub+'</p></div><nav><button data-walk="'+i+'">'+cta+'</button><button class="primary" data-open="'+i+'">'+option+'</button></nav></div></div>'
 }
-collection.innerHTML=scenes.map((_,i)=>pageMarkup(i)).join('')
+if(unavailable)collection.innerHTML=scenes.map((_,i)=>pageMarkup(i)).join('')
 const pages=[...collection.children]
 function updatePage(i){
  pageNo=Math.max(0,Math.min(pages.length-1,i))
@@ -176,19 +233,15 @@ function jumpPage(i){
 }
 $('#previous').onclick=()=>jumpPage(pageNo-1)
 $('#following').onclick=()=>jumpPage(pageNo+1)
-addEventListener('scroll',()=>{if(!spatial)updatePage(Math.round(scrollY/pages[0].offsetHeight))},{passive:true})
-updatePage(0)
+addEventListener('scroll',()=>{if(unavailable)updatePage(Math.round(scrollY/pages[0].offsetHeight))},{passive:true})
+if(unavailable){
+ updatePage(0)
+ $('#hint').textContent='WebGL 2 unavailable · Photo preview'
+}
 function activate(){
  if(spatial)return
  spatial=true;document.body.classList.add('spatial');dirty=true;size()
 }
-function leave(){
- dialog.close();action=null;targetPose=null;scrubbing=false;effects.clear();start=null
- spatial=false;document.body.classList.remove('spatial')
- const home=mode==='tour'?wing*6+state.room+1:mode==='venue'?19+venue:pageNo
- pages[home]?.scrollIntoView({behavior:'instant'});updatePage(home)
-}
-$('#galleryBack').onclick=leave
 async function menuView(){
  try{
  const active=(await request({action:'list'})).stays.filter(s=>s.status==='In house')
@@ -211,60 +264,96 @@ collection.onclick=e=>{
  else if(i>=19)visit(i-19)
  else{wing=Math.floor((i-1)/6);enter((i-1)%6)}
 }
+// One reversible 3D camera path from the pool to the suite, lobby and dining room.
+let routeStart=null,pathIndex=2
+const aerial=()=>({...exterior(.11,0,innerWidth<700?44:58),y:innerWidth<700?17:22,pitch:-.287,offset:0})
 function pathState(u,index){
- const id=index%6,base=suite(id),start=exterior(.28,0,35)
- if(u<=.52)return fly(start,id,u/.52)
- if(u<=.82)return blend(base,suite(id,1),ease((u-.52)/.3))
- return blend(suite(id,1),suite(id,2),ease((u-.82)/.18))
-}
-let pathIndex=0
-function drive(u){
- if(!spatial||dialog.open||mode==='venue')return
- if(!scrubbing){
- pathIndex=wing*6+state.room
- if(mode==='island'||mode==='model')route=routeGoal=0
- if(mode==='tour')route=routeGoal=+path.value
- if(mode==='flight')route=routeGoal=action?clamp((32-state.z)/32*.52,0,.52):+path.value
- action=null;targetPose=null;effects.clear();scrubbing=true
+ const id=index%6,bed=suite(id),sea=suite(id,1),terrace=suite(id,2)
+ const off=center(Math.floor(index/6))
+ if(u<=.52){const start=routeStart||aerial(),f=u/.52,cam=fly(start,id,f)
+ cam.offset=(start.offset??off)+(off-(start.offset??off))*ease(f*1.8)
+ return cam}
+ if(u<=.82)return blend(bed,sea,ease((u-.52)/.3))
+ if(u<=1)return blend(sea,terrace,ease((u-.82)/.18))
+ const reception=venuePose(0),dining=venuePose(1)
+ if(u<=1.33){
+ const a=ease((u-1)/.33)
+ const corner={...aerial(),x:-7.4,y:9,z:25,pitch:-.22,yaw:1.03}
+ const s=blend(terrace,corner,a);s.offset=off*(1-ease((a-.4)/.6))
+ s.x=terrace.x+(corner.x-terrace.x)*ease(a*1.35-.35)
+ s.y=terrace.y+(corner.y-terrace.y)*ease(a*1.39-.39)
+ return s
  }
- routeGoal=clamp(u,0,1)
+ if(u<=1.68)return venueFlight({...aerial(),x:-7.4,y:9,z:25,pitch:-.22,yaw:1.03},reception,(u-1.33)/.35)
+ if(u<=1.86)return blend(reception,{...reception,x:-19.36,z:14.66,y:1.56,pitch:-.028},ease((u-1.68)/.18))
+ if(u<=2.45){
+ const v=ease((u-1.86)/.59)
+ const s=venueFlight({...reception,x:-19.36,z:14.66,y:1.56,pitch:-.028},dining,(u-1.86)/.59)
+ s.y+=Math.sin(Math.PI*v)**2*6.8
+ return s
+ }
+ return blend(dining,{...dining,z:16.55,x:19.34,pitch:-.14,y:1.57,yaw:.064},ease((u-2.45)/.25))
+}
+function drive(u){
+ if(!spatial||dialog.open)return
+ if(!scrubbing){
+ if(mode==='tour'){pathIndex=wing*6+state.room;routeStart??={...aerial(),offset:center(wing)}}
+ else if((mode==='island'||mode==='model')&&route===0){pathIndex=wing*6+state.room;routeStart={...state}}
+ if(action&&mode==='flight')routeGoal=route
+ targetPose=null;effects.clear();action=null;start=null;scrubbing=true
+ }
+ routeGoal=clamp(u,0,2.7)
+}
+function poseAt(u,idx){
+ pathIndex=idx;wing=Math.floor(idx/6)
+ const old=[mode,view,venue,state.room,state.wing].join('/')
+ const m=u<.023?'island':u>=.49&&u<=1.035?'tour':u>=1.66&&u<=1.897||u>=2.43?'venue':'flight'
+ state=pathState(u,idx);state.wing=wing
+ view=u>.9?2:u>.67?1:0
+ venue=u>2.1?1:0
+ mode=m
+ if([mode,view,venue,state.room,state.wing].join('/')!==old){
+ if(mode==='flight')lock();else ui()
+ }
+ path.value=u;dirty=true
 }
 function scrub(dt){
  if(!scrubbing)return
- route+=(routeGoal-route)*(reduced.matches?1:1-Math.exp(-dt/85))
- if(Math.abs(route-routeGoal)<.0001)route=routeGoal
- const m=route<.005?'island':route<.49?'flight':'tour',change=mode!==m
- const prev=view
- view=route>.9?2:route>.67?1:0
- state=pathState(route,pathIndex);mode=m
- if(change||view!==prev){if(mode==='flight')lock();else ui()}
- path.value=route;dirty=true
+ route+=(routeGoal-route)*(reduced.matches?1:1-Math.exp(-dt/105))
+ if(Math.abs(route-routeGoal)<.00035)route=routeGoal
+ poseAt(route,pathIndex)
  if(route===routeGoal)scrubbing=false
 }
 function shift(delta){
- if(mode==='venue'){targetPose={yaw:clamp((targetPose?.yaw??state.yaw)+delta*2.9,-1.36,1.36)};return}
- let base=scrubbing?routeGoal:mode==='tour'?+path.value:mode==='flight'?(action?clamp((32-state.z)/32*.52,0,.52):+path.value):0
- if((base>=1&&delta>0||base<=0&&delta<0)&&!scrubbing){leave();return}
+ let base=scrubbing?routeGoal:route
+ if(base>=2.699&&delta>0&&!scrubbing){go('island');return}
+ if(base<=0&&delta<0)return
  drive(base+delta)
 }
 path.oninput=()=>drive(+path.value)
-stage.addEventListener('wheel',e=>{
+window.addEventListener('wheel',e=>{
  if(!spatial||dialog.open||e.ctrlKey)return
- e.preventDefault();shift(clamp(e.deltaY*(e.deltaMode===1?16:1)/1450,-.12,.12))
+ e.preventDefault();shift(clamp(e.deltaY*(e.deltaMode===1?16:1)/1460,-.105,.105))
 },{passive:false})
 let touch=null
 v.addEventListener('touchstart',e=>{if(e.touches.length===1)touch=[e.touches[0].clientX,e.touches[0].clientY]},{passive:true})
 v.addEventListener('touchmove',e=>{
  if(!touch||e.touches.length!==1)return
  const p=e.touches[0],dy=touch[1]-p.clientY,dx=touch[0]-p.clientX
- if(Math.abs(dy)>Math.abs(dx)*1.1){start=null;shift(dy/innerHeight*.65)}
+ if(Math.abs(dy)>Math.abs(dx)*1.1){start=null;shift(dy/innerHeight*.74)}
  touch=[p.clientX,p.clientY]
 },{passive:true})
-addEventListener('keydown',e=>{if(!dialog.open&&spatial&&e.key==='Escape')leave()})
-
+addEventListener('keydown',e=>{
+ if(dialog.open||!spatial)return
+ if(e.key==='Escape')go('island')
+ if(e.key==='PageDown'||e.key==='PageUp'){e.preventDefault();shift(e.key==='PageDown'?.145:-.145)}
+})
+$('#galleryBack').onclick=()=>go('island')
+$('#lobby').onclick=()=>visit(0)
+$('#dining').onclick=()=>visit(1)
 
 let current=null,serviceTimer,lastData='',pending=false
-const photo=k=>picture(k==='food'?20:k==='hotel'?0:19,'id="bookPic"')
+const photo=k=>spatial?'':picture(k==='food'?20:k==='hotel'?0:19,'id="bookPic"')
 const footer='<footer>© 2026 Adarsh Nule · <a href="https://www.instagram.com/swe_adarsh_nule/" target="_blank" rel="noopener">Get code ↗</a> · <a href="mailto:support@kodewaves.in">Hire me</a> · <a href="mailto:support@kodewaves.in?subject=Buy%20me%20a%20coffee">Buy me a coffee by email</a><br><a href="mailto:support@kodewaves.in">support@kodewaves.in</a></footer>'
 function show(content,watch=false){
  clearInterval(serviceTimer)
@@ -345,7 +434,7 @@ function list(){
 }
 function book(index){
  let i=Number.isInteger(index)?index:wing*6+state.room
- show(picture(i+1,'id="bookPic"')+'<small>'+wings[Math.floor(i/6)]+'　/　'+num(i)+' · Demo</small><h2>'+rooms[i][0]+'</h2><form id="booking">'+dateFields()+'<div class="entry"><label>Guest name<input id="guest" type=text placeholder="First name" maxlength=40 required></label><label>Guests<select id="count"><option>2</option><option>1</option></select></label></div><label><input id="cruise" type=checkbox> Sunset cruise · ₹2,000 per guest</label><output></output><button disabled>Confirm demo stay →</button></form><nav>'+btn('list','Other rooms')+'</nav>')
+ show((spatial?'':picture(i+1,'id="bookPic"'))+'<small>'+wings[Math.floor(i/6)]+'　/　'+num(i)+' · Demo</small><h2>'+rooms[i][0]+'</h2><form id="booking">'+dateFields()+'<div class="entry"><label>Guest name<input id="guest" type=text placeholder="First name" maxlength=40 required></label><label>Guests<select id="count"><option>2</option><option>1</option></select></label></div><label><input id="cruise" type=checkbox> Sunset cruise · ₹2,000 per guest</label><output></output><button disabled>Confirm demo stay →</button></form><nav>'+btn('list','Other rooms')+'</nav>')
  let busy=null
  const f=$('#booking')
  function quote(){
@@ -432,7 +521,8 @@ $('#place').onclick=async()=>{
  }catch{out.textContent='Weather is currently unavailable.'}
 }
 size();ui();
-await render.ready
+ if(!unavailable){activate();state=aerial();ui()}
+ await render.ready
 if(spatial)draw(performance.now()/1000)
 requestAnimationFrame(()=>{
  document.querySelector('#loading')?.remove()

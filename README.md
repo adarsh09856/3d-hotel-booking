@@ -2,9 +2,9 @@
 
 This repository contains only the public frontend. Serve this directory over HTTP or on a static host. For example, run `python -m http.server 8080` and open http://localhost:8080/. Use a WebGL 2 browser for the walkthrough.
 
-Scroll through all 18 suites, select Walk in 3D, and use the wheel, a vertical swipe or the slider to explore the camera path. Drag horizontally to look around. Press Escape or choose Gallery to return.
+The site opens in a continuous WebGL scene. Scroll or swipe vertically to fly into a suite, face the sea and continue to reception and dining. The slider reverses the route. Drag to look around, tap a balcony or its number to enter, and use the arrow buttons or WASD to walk. Tap a staff member to open guest services. Use Escape or Resort to return to the overview.
 
-Bookings, check-in, service status and bills are simulated in this browser. Use a fictional first name. There are no real charges or hotel reservations. Images are generated design concepts. The 3D views use modeled, stylized geometry.
+Bookings, check-in, service status and bills are simulated in this browser. Use a fictional first name. There are no real charges or hotel reservations. The three wings contain 18 modeled suites. They share some furniture and construction details. The room finder and the fallback for browsers without WebGL use generated concept images.
 
 [Contact Adarsh Nule](mailto:support@kodewaves.in) · [Instagram](https://www.instagram.com/swe_adarsh_nule/)
 
@@ -17,6 +17,8 @@ The 3D property and its rates are fictional. The India directory uses room sizes
 - [Jaipur](https://www.tajhotels.com/en-in/hotels/rambagh-palace-jaipur/rooms-and-suites)
 
 ## Resources
+
+Staff meshes and motions adapted from [Avatar Studio](https://github.com/memoriesrohit/avatar-studio) using [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox). The web assets keep the selected outfits and movement clips. The waiter uses a separate hand rig to carry the tray. See [MIT notices](assets/cast-license.txt).
 
 Weather data by [Open-Meteo](https://open-meteo.com/) under CC BY 4.0.
 
