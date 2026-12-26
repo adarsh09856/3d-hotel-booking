@@ -1,0 +1,12 @@
+staff.*
+*.py
+*.db*
+*.sqlite*
+*.key
+.env*
+.vercel/
+*.mp4
+*.mp3
+*.cmd
+node_modules/
+dist/

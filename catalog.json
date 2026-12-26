@@ -1,0 +1,156 @@
+{
+ "wings": [
+  "Sea House",
+  "Palm House",
+  "Courtyard"
+ ],
+ "rooms": [
+  [
+   "Palm Garden",
+   "Garden daybed",
+   12500
+  ],
+  [
+   "Lagoon Loft",
+   "Ocean bath",
+   18500
+  ],
+  [
+   "Horizon Suite",
+   "Infinity pool",
+   24500
+  ],
+  [
+   "Coconut Court",
+   "Veranda swing",
+   14500
+  ],
+  [
+   "Monsoon Suite",
+   "Four-poster bed",
+   19800
+  ],
+  [
+   "Sky Retreat",
+   "Sunset plunge pool",
+   28500
+  ],
+  [
+   "Fern Studio",
+   "Reading terrace",
+   11500
+  ],
+  [
+   "Pearl Room",
+   "Deep soaking tub",
+   16900
+  ],
+  [
+   "Bay Pavilion",
+   "Private plunge pool",
+   21900
+  ],
+  [
+   "Jasmine Veranda",
+   "Double swing",
+   13400
+  ],
+  [
+   "Canopy Suite",
+   "Teak canopy bed",
+   18700
+  ],
+  [
+   "Garden Pavilion",
+   "Rooftop pool",
+   25800
+  ],
+  [
+   "Sandstone Studio",
+   "Daybed & terrace",
+   10700
+  ],
+  [
+   "Rain Suite",
+   "Outdoor soaking tub",
+   15900
+  ],
+  [
+   "Sun Deck",
+   "Private pool deck",
+   22400
+  ],
+  [
+   "Sandalwood",
+   "Swing terrace",
+   13200
+  ],
+  [
+   "Indigo Loft",
+   "Four-poster suite",
+   18600
+  ],
+  [
+   "Pavilion Grand",
+   "Rooftop pool",
+   26900
+  ]
+ ],
+ "menu": [
+  [
+   "Masala chai for two",
+   220,
+   "Dining"
+  ],
+  [
+   "Filter coffee",
+   160,
+   "Dining"
+  ],
+  [
+   "Breakfast dosa & chutneys",
+   450,
+   "Dining"
+  ],
+  [
+   "Goan fish curry & rice",
+   890,
+   "Dining"
+  ],
+  [
+   "Paneer tikka platter",
+   630,
+   "Dining"
+  ],
+  [
+   "Fresh lime soda",
+   185,
+   "Dining"
+  ],
+  [
+   "Tender coconut pudding",
+   320,
+   "Dining"
+  ],
+  [
+   "Extra towels",
+   0,
+   "Housekeeping"
+  ],
+  [
+   "Room cleaning",
+   0,
+   "Housekeeping"
+  ],
+  [
+   "Luggage assistance",
+   0,
+   "Reception"
+  ],
+  [
+   "Airport transfer",
+   2100,
+   "Reception"
+  ]
+ ]
+}
