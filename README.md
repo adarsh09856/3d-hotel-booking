@@ -6,9 +6,11 @@ The site opens in a continuous WebGL scene. Scroll or swipe vertically to fly in
 
 Bookings, check-in, service status and bills are simulated in this browser. Use a fictional first name. There are no real charges or hotel reservations. The three wings contain 18 modeled suites. They share some furniture and construction details. The room finder and the fallback for browsers without WebGL use generated concept images.
 
+The Get code button opens the project contact panel. Buy me a coffee and Hire me open your email app. The demo collects no payments.
+
 [Contact Adarsh Nule](mailto:support@kodewaves.in) · [Instagram](https://www.instagram.com/swe_adarsh_nule/)
 
-The 3D property and its rates are fictional. The India directory uses room sizes and capacities from these official hotel pages.
+The 3D property and its rates are fictional. The beach panorama and residential architecture illustrate a Goa-inspired design. They do not represent a specific hotel or the actual view from a listed room. The India directory uses room sizes and capacities from these official hotel pages.
 
 - [Goa](https://www.tajhotels.com/en-in/hotels/taj-fort-aguada-goa/rooms-and-suites)
 - [Kumarakom](https://www.tajhotels.com/en-in/hotels/taj-kumarakom-kerala/rooms-and-suites)
@@ -24,6 +26,11 @@ Weather data by [Open-Meteo](https://open-meteo.com/) under CC BY 4.0.
 
 The adapted geometry, surface and sky textures are distributed by [Poly Haven](https://polyhaven.com/license) under CC0.
 
+- [Secluded Beach panorama](https://polyhaven.com/a/secluded_beach)
+- [Coast sand](https://polyhaven.com/a/coast_sand_02)
+- [Bamboo wall](https://polyhaven.com/a/bamboo_wall_02)
+- [Marble](https://polyhaven.com/a/marble_01)
+- [Marble tiles](https://polyhaven.com/a/marble_tiles)
 - [Kloofendal sky](https://polyhaven.com/a/kloofendal_38d_partly_cloudy_puresky)
 - [Qwantani sunset](https://polyhaven.com/a/qwantani_sunset_puresky)
 - [Potted plant](https://polyhaven.com/a/potted_plant_02)

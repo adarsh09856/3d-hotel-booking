@@ -9,9 +9,9 @@ export function world(canvas){
  gl.shadowMap.enabled=true;gl.shadowMap.type=T.PCFSoftShadowMap;gl.shadowMap.autoUpdate=false;gl.shadowMap.needsUpdate=true
  let seed=46
  const rnd=()=>((seed=seed*16807%2147483647)/2147483647)
- const sun=new T.DirectionalLight(0xffebca,2.12),skyLight=new T.HemisphereLight(0xfffaff,0xe4c5a5,1.8)
- sun.position.set(-12,13,26);sun.castShadow=true;sun.shadow.mapSize.set(1536,1536)
- Object.assign(sun.shadow.camera,{left:-23,right:23,top:22,bottom:-19,far:85});sun.shadow.normalBias=.025;sun.shadow.bias=-.00018
+ const sun=new T.DirectionalLight(0xffebca,2.12),skyLight=new T.HemisphereLight(0xd1ebfa,0xedc6a1,1.8)
+ sun.position.set(-25,14,19);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048)
+ Object.assign(sun.shadow.camera,{left:-53,right:53,top:31,bottom:-26,near:-15,far:123});sun.shadow.normalBias=.014;sun.shadow.bias=-.00018
  scene.add(sun,skyLight);scene.fog=new T.FogExp2(0xb1c7cd,.0035)
  gl.toneMapping=T.ACESFilmicToneMapping;gl.toneMappingExposure=1.09
  const manager=new T.LoadingManager()
@@ -38,18 +38,25 @@ export function world(canvas){
  g.computeBoundingSphere()})
  return g}
  const foliage=geometry('foliage'),pillow=geometry('pillow')
- const day=load('sky'),dusk=load('golden'),waves=load('waves')
+ const clouds=load('sky'),day=load('bay'),dusk=load('golden'),waves=load('waves')
  const env=load('env',true);env.mapping=T.EquirectangularReflectionMapping;scene.environment=env
  const reflectTarget=new T.WebGLRenderTarget(384,240,{depthBuffer:true}),mirror=new T.PerspectiveCamera(),reflection=new T.Matrix4()
  const time={value:0},night={value:0},allWater=[]
- function shader(body){return new T.ShaderMaterial({side:T.DoubleSide,uniforms:{time,night,day:{value:day},dusk:{value:dusk},waves:{value:waves},reflected:{value:reflectTarget.texture},transform:{value:reflection}},vertexShader:`varying vec3 pos; void main(){pos=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(pos,1.);}`,fragmentShader:`
- varying vec3 pos;uniform float night,time;uniform sampler2D day,dusk,waves,reflected;uniform mat4 transform;
+ function shader(body){return new T.ShaderMaterial({side:T.DoubleSide,uniforms:{time,night,clouds:{value:clouds},day:{value:day},dusk:{value:dusk},waves:{value:waves},reflected:{value:reflectTarget.texture},transform:{value:reflection}},vertexShader:`varying vec3 pos; void main(){pos=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(pos,1.);}`,fragmentShader:`
+ varying vec3 pos;uniform float night,time;uniform sampler2D clouds,day,dusk,waves,reflected;uniform mat4 transform;
  vec3 skyAt(vec3 d){
- vec2 uv=vec2(atan(d.x,d.z)*.159155+.628,asin(clamp(d.y,-1.,1.))*.31831+.5);
- vec3 a=pow(textureLod(day,uv,0.).rgb,vec3(2.35));
- vec3 b=pow(textureLod(dusk,uv,0.).rgb,vec3(1.86));
+ vec2 uv=vec2(atan(d.x,d.z)*.159155+.544,asin(clamp(d.y,-1.,1.))*.31831+.501);
+ float farShore=smoothstep(.05,.66,-d.z);
+ vec3 openSky=pow(textureLod(clouds,vec2(uv.x+.1,uv.y+.052),0.).rgb,vec3(2.6));
+ vec3 a=pow(textureLod(day,vec2(uv.x-.06,uv.y+.058*max(d.y,0.)+.011),0.).rgb,vec3(2.35));
+ float cloudWeight=farShore*smoothstep(-.095,.007,d.y);
+ a=mix(a,openSky,cloudWeight);
+ a=mix(a,vec3(.68,.79,.91),farShore*.285*exp(-abs(d.y)*8.));
+ vec3 b=pow(textureLod(dusk,uv+vec2(.084,0.),0.).rgb,vec3(1.86));
+ float skyMask=max(cloudWeight,smoothstep(.34,.66,a.b-a.r*.42+.08));
+ b=mix(a*vec3(.6,.4,.34),b,skyMask);
  float sun=length(d-normalize(vec3(-.125,.077,1.)));
- return mix(a*vec3(.88,.97,1.)+vec3(.0,.015,.055),b*vec3(1.12,.82,.75)+vec3(.05,.0,.04),night)+vec3(1.,.68,.27)*(.32*exp(-sun*9.)+1.55*(1.-smoothstep(.022,.024,sun)))*night;}
+ return mix(a*vec3(1.15,1.23,1.14)+vec3(.015,.025,.035),b*vec3(1.12,.82,.75)+vec3(.05,.0,.04),night)+vec3(1.,.68,.27)*(.32*exp(-sun*9.)+1.55*(1.-smoothstep(.022,.024,sun)))*night;}
  void main(){vec3 d=normalize(pos-cameraPosition);
  ${body}}`})}
  const sky=new T.Mesh(new T.SphereGeometry(320,48,24),shader('gl_FragColor=vec4(skyAt(d),1.);'));scene.add(sky)
@@ -64,9 +71,19 @@ export function world(canvas){
  vec3 refl=texture2D(reflected,clamp(uv+ripple*.047,.001,.999)).rgb;
  vec3 shallow=mix(vec3(.068,.39,.375),vec3(.11,.585,.53),clamp(.54+.85*ripple.y,.0,1.));
  vec3 deep=mix(vec3(.035,.315,.34),vec3(.067,.23,.325),smoothstep(28.,80.,length(pos)));
- vec3 pool=mix(shallow*(1.-night*.62),mix(skyCol,pow(max(refl,vec3(.0)),vec3(.48)),smoothstep(7.,10.,cameraPosition.z)),.35+fres*.58);
+ vec2 grid=fract(p*4.+ripple*.44);
+ float grout=1.-smoothstep(.01,.045,min(grid.x,grid.y));
+ float glint=pow(max(0.,1.-abs(ripple.x*ripple.y)*3.),6.);
+ shallow*=.78+.25*glint+.07*grout;
+ vec3 pool=mix(shallow*(1.-night*.62),mix(skyCol,pow(max(refl,vec3(.0)),vec3(.69)),smoothstep(7.,10.,cameraPosition.z)),.24+fres*.58);
  vec3 col=mix(pool,mix(deep*(1.-night*.57),skyCol,.16+fres*.78),sea);
- if(pos.y>.25)col=mix(shallow*(1.-night*.65),skyCol,.23+fres*.73);
+ if(pos.y>.25)col=mix(shallow*(1.-night*.65),skyCol,.21+fres*.63);
+ if(sea>.5){
+ float shore=length((p-vec2(0.,-10.))/vec2(72.,41.7));
+ float foam=1.-smoothstep(.0,.049,abs(shore-1.01+.012*sin(time*1.36+p.x*.56)+ripple.x*.047));
+ col=mix(col,vec3(.96,.94,.89),foam*.78);
+ col=mix(col,skyAt(d),smoothstep(80.,185.,length(p)));
+ }
  float spec=max(dot(r,normalize(vec3(-.125,.077,1.))),0.);
  col+=vec3(1.,.82,.54)*(pow(spec,650.)*.67+pow(spec,75.)*.16);
  gl_FragColor=vec4(pow(max(col,vec3(0.)),vec3(1.68)),1.);`)
@@ -74,8 +91,8 @@ export function world(canvas){
  function water(g,x,y,z,w,d){
  let o=new T.Mesh(new T.PlaneGeometry(w,d),waterMat);o.rotation.x=-Math.PI/2;o.position.set(x,y,z);g.add(o);allWater.push(o)}
  const tileMap=load('tilediff',true,7,1),tileN=load('tilenor_gl',false,7,1)
- const maps={linen:load('cottondiff',true,1.3),foliage:load('foliagediff',true),pillow:load('pillowdiff',true),cotton:load('cottondiff',true),wood:load('graindiff',true),teak:load('teakdiff',true,3,3),rug:load('rugdiff',true,2),stone:load('stuccodiff',true,2),tile:tileMap}
- const normals={pillow:load('pillownor_gl'),foliage:load('foliagenor_gl'),wood:load('grainnor_gl'),teak:load('teaknor_gl',false,3,3),rug:load('rugnor_gl',false,2),linen:load('cottonnor_gl',false,2),stone:load('stucconor_gl',false,2),tile:tileN}
+ const maps={onyx:load('onyxdiff',true),split:load('splitdiff',true,1,1),coast:load('coastdiff',true,29,19),deck:load('deckdiff',true,7,5),linen:load('cottondiff',true,1.3),foliage:load('foliagediff',true),pillow:load('pillowdiff',true),cotton:load('cottondiff',true),wood:load('graindiff',true),teak:load('teakdiff',true,3,3),rug:load('rugdiff',true,2),stone:load('stuccodiff',true,2),tile:tileMap}
+ const normals={onyx:load('onyxnor_gl'),split:load('splitnor_gl'),coast:load('coastnor_gl',false,29,19),deck:load('decknor_gl',false,7,5),pillow:load('pillownor_gl'),foliage:load('foliagenor_gl'),wood:load('grainnor_gl'),teak:load('teaknor_gl',false,3,3),rug:load('rugnor_gl',false,2),linen:load('cottonnor_gl',false,2),stone:load('stucconor_gl',false,2),tile:tileN}
  
  function indirect(mat){
  mat.onBeforeCompile=code=>{
@@ -98,6 +115,9 @@ export function world(canvas){
  if(color===gold)return new T.MeshStandardMaterial({color:0xe1b977,metalness:.74,roughness:.27,envMapIntensity:1.36})
  if(kind==='lit')return new T.MeshBasicMaterial({color,toneMapped:false})
  let c=new T.Color(color),metal=color===gold
+ if(kind==='deck')c.setRGB(1.04,.966,.84)
+ if(kind==='coast')c.setRGB(1.15,.96,.68)
+ if(kind==='onyx')return new T.MeshStandardMaterial({color,map:maps.onyx,normalMap:normals.onyx,normalScale:new T.Vector2(.52,.52),roughness:.28,metalness:.06,envMapIntensity:.51})
  if(kind==='linen')c.multiply(new T.Color().setRGB(3.18,2.24,1.47))
  if(kind==='wood')c.setScalar(color===wood?2.15:color===oak?3.25:1.03)
  if(kind==='teak')c.setScalar(1.05)
@@ -153,7 +173,7 @@ export function world(canvas){
  const grounds=group()
  water(grounds,0,-.78,0,450,450)
  shape(grounds,0xcbb997,0,-.87,-6,93,.45,75,cyl,0,0,0,'linen')
- shape(grounds,white,0,-.48,4,45,.55,35,cube,0,0,0,'stone')
+ shape(grounds,white,0,-.48,4,45,.55,35,cube,0,0,0,'deck')
  shape(grounds,0xc39669,0,-.17,0,37,.3,9)
  for(let j=0;j<5;j++)shape(grounds,white,0,-.21-j*.112,21.5+j*.56,35,.23,.62)
  water(grounds,0,-.045,14.5,30,11)
@@ -183,13 +203,13 @@ export function world(canvas){
  function palm(x,z,h){
  let lean=rnd()-.5
  for(let j=0;j<14;j++){let t=j/14;shape(grounds,0x594836,x+lean*t*h*.27,t*h,z,.44-.17*t,h*.094,.44-.17*t,cyl,0,-lean*.25,0,'wood')}
- for(let j=0;j<14;j++){let r=(.24+rnd()*.125)*h;shape(grounds,[0x233d21,0x4b672f,0x596d29][j%3],x+lean*h*.27,h*.97,z,r,r,r,leaf,j*2.4,0,.48-j*.065,'leaf')}
+ for(let j=0;j<14;j++){let r=(.23+rnd()*.14)*h;shape(grounds,[0x233d21,0x4b672f,0x596d29][j%3],x+lean*h*.27,h*.97,z,r,r,r,leaf,j*2.4+x,0,.56-j*.088,'leaf')}
  shade(grounds,x,-.2,z,4,3)}
  // The tree line wraps the villas and continues around the headlands.
- shape(grounds,0xb69760,0,-1.6,-10,145,2.4,83,cyl)
+ shape(grounds,0xb69760,0,-1.6,-10,145,2.4,83,cyl,0,0,0,'coast')
  for(let s of [-1,1]){
  const x=31*s
- shape(grounds,white,x,-.4,2,31,.53,25,cube,0,0,0,'stone')
+ shape(grounds,white,x,-.4,2,31,.53,25,cube,0,0,0,'deck')
  water(grounds,x,-.06,15,19,9)
  for(let d of [-1,1]){
  shape(grounds,white,x+d*9.6,-.108,15,.34,.18,9.32)
@@ -212,21 +232,10 @@ export function world(canvas){
  for(let v=0;v<19;v++)shape(grounds,[0x53732b,0x323f21,0x546932][v%3],x+Math.cos(v)*.75,.22,23.5+Math.sin(v)*.49,1.08,1.5,1.28,leaf,v*2.4,0,-.14-rnd()*1.08,'leaf')
  }
  }
- // Irregular, layered forested ridges and coastal cliffs instead of smooth blobs.
- for(let side of [-1,1])for(let k=0;k<3;k++){
- const hills=new T.PlaneGeometry(285,132,128,60)
- hills.rotateX(-Math.PI/2)
- let p=hills.attributes.position,colors=[]
- for(let i=0;i<p.count;i++){
- const x=p.getX(i),z=p.getZ(i),q=x*.082+k*13.12
- const h= (6+5*Math.sin(q)+2.3*Math.sin(2.25*q+z*.11)+Math.cos(.44*x+z*.18)*1.08+1.4*rnd()+k*6)*(1-Math.pow(z/66,2)) -2
- p.setY(i,h)
- let c=new T.Color(h<.89?0xb99f75:[0x315136,0x456550,0x557872][k]).multiplyScalar(.58+.66*rnd())
- colors.push(c.r,c.g,c.b)
- }
- hills.setAttribute('color',new T.Float32BufferAttribute(colors,3));hills.computeVertexNormals()
- const hill=new T.Mesh(hills,new T.MeshLambertMaterial({vertexColors:true}))
- hill.position.set(0,-1,side*(side<0?89+k*33:139+k*29));grounds.add(hill)
+ // The horizon is a photographic environment. Nearby rocks and water retain parallax.
+ for(let side of [-1,1])for(let j=0;j<31;j++){
+ let r=.8+2.5*rnd()
+ shape(grounds,0x564334,side*(41+13*rnd()),-.78,20+rnd()*8,r*2.4,r,r*1.84,ball,rnd(),rnd()*.45,0,'stone')
  }
  for(let j=0;j<4;j++){
  const x=j*17-24,z=58+j*9
@@ -237,7 +246,9 @@ export function world(canvas){
  const boat=new T.Mesh(sail,new T.MeshBasicMaterial({color:0xffedcc,side:T.DoubleSide}));grounds.add(boat)
  }
 
- const balustrade=new T.MeshPhongMaterial({color:0x93bcbb,specular:0xf2e8c8,transparent:true,opacity:.145,depthWrite:false,side:T.DoubleSide})
+ const balustrade=new T.MeshStandardMaterial({color:0x588e89,envMapIntensity:1.9,roughness:.07,metalness:.72,transparent:true,opacity:.33,depthWrite:false,side:T.DoubleSide})
+ const glazing=new T.MeshStandardMaterial({color:0x395452,roughness:.068,metalness:.82,transparent:true,opacity:.56,envMapIntensity:2.65,depthWrite:false,side:T.DoubleSide})
+ const glassDoors=[]
  const floors=[],drapes=[],lights=[],decor=[],details=[],accents=[],beds=[],installations=[]
  const centers=[0,-31,31]
  for(let idx=0;idx<18;idx++){
@@ -250,6 +261,27 @@ export function world(canvas){
  b(white,0,1.98,-6.05,11.16,4,.2)
  b(wood,0,3.914,-2.98,11.12,.09,6.19)
  b(wood,0,3.945,2.15,11.17,.09,4.42)
+ // Recessed glazing, bronze rails, rain screens and planted balcony edges.
+ for(let sign of [-1,1]){
+ const sliding=group(floor)
+ const pane=new T.Mesh(new T.PlaneGeometry(5.21,3.59),glazing)
+ sliding.add(pane);pane.position.set(sign*2.605,1.88,.28)
+ glassDoors.push({sliding,sign,idx})
+ for(let k=0;k<3;k++)shape(sliding,ebony,sign*(.026+1.73*k),1.88,.285,.048,3.66,.068)
+ b(0xe4c28a,sign*4.78,1.19,4.34,.6,.055,.65,cube,0,0,0,'onyx')
+ b(0x563f30,sign*4.78,.64,4.34,.55,1.05,.58,cube,0,0,0,'split')
+ for(let k=0;k<10;k++)b(k%2?0x354934:0x627342,sign*4.78,1.25,4.34,.71,1.16,.92,leaf,k*2.4,0,-.88+.047*k,'leaf')
+ }
+ if(i%3>0){
+ for(let sign of [-1,1]){
+ b(ebony,sign*3.99,-.17,4.5,2.94,.37,.64)
+ for(let k=0;k<18;k++){
+ let x=sign*(2.68+k*.155)
+ b(k%2?0x2e4a35:0x526028,x,.026,4.6,.43,.83,.68,leaf,k*2.4,0,k%3?-.57:.57,'leaf')
+ }
+ }}
+ b(ebony,0,3.72,4.43,10.97,.25,.38)
+ b(0xffc478,0,3.59,4.44,10.35,.03,.065,cube,0,0,0,'lit')
  // Timber soffits, plaster portal and recessed sliding glass
  for(let j=0;j<15;j++)b(ebony,0,3.844,.13+j*.287,10.6,.042,.028)
  for(let side of [-1,1]){
@@ -270,13 +302,14 @@ export function world(canvas){
  b(ebony,rail,1.05,4.14,len,.043,.068)
  b(wood,rail,.065,4.14,len,.07,.09)
  for(let j=0;j<=4;j++)b(gold,rail-len*.5+len*j/4,.54,4.14,.024,1.03,.04)}
- for(let j=0;j<3;j++){
- const z=-4.09+j*1.45
- b(ebony,-5.16,1.966,z,.09,1.54,1.085)
- b(white,-5.106,1.966,z,.025,1.445,1.014)
- b(accent,-5.08,1.966,z,.028,1.26,.836)
- for(let k=0;k<15;k++)b(oak,-5.049,1.96+(.17+.045*j)*Math.sin(k*.419),z+.153*Math.cos(k*.419),.019,.445,.048,ball,0,0,k*.419*(j+1))}
- 
+ // One framed woven panel with inlaid brass instead of repeated prints.
+ b(ebony,-5.19,2,-2.92,.1,1.94,3.78)
+ b(gold,-5.128,2,-2.92,.036,1.88,3.712)
+ b(0xf5dfbd,-5.104,2,-2.92,.026,1.853,3.677,cube,0,0,0,'split')
+ for(let k=0;k<36;k++){
+ const a=k*.1745329
+ b(accent,-5.078,2+.48*Math.cos(a),-2.92+.48*Math.sin(a),.042,.68,.081,ball,0,0,a+.29,'linen')
+ }
  for(let sx of [-1,1]){
  b(0xffcd88,sx*5.26,3.66,-3.15,.064,.045,5.84,cube,0,0,0,'lit')
  for(let h=0;h<8;h++)b(ebony,sx*5.32,1.89,-5.94+h*.156,.052,3.78,.05)
@@ -305,8 +338,10 @@ export function world(canvas){
  for(let j=0;j<38;j++)b(wood,-5.28+j*.285,3.82,-2.98,.25,.1,5.96)
  for(let j=0;j<9;j++)b(ebony,0,3.73,-5.94+j*1.15,11,.17,.11)
  for(let j=0;j<49;j++)b(j%3?wood:oak,-5.23+j*.135,1.94,-5.86,.108,3.92,.18)
- b(ebony,-2.18,1,-5.64,5.95,2,.17);b(0xffda89,-2.18,2,-5.53,5.95,.045,.05,cube,0,0,0,'lit')
- b(0xc7ad82,-2.16,.04,-3.57,5.45,.032,4.77,cube,0,0,0,'linen')
+ b(0x856447,-2.18,1,-5.64,5.95,2,.17,cube,0,0,0,'split')
+ for(let k=0;k<19;k++)b(0x8a5f42,-4.973+k*.31,1.044,-5.492,.304,1.88,.128,soft,0,0,0,'linen')
+ b(0xffda89,-2.18,2,-5.53,5.95,.045,.05,cube,0,0,0,'lit')
+ b(0xead2ad,-2.16,.04,-3.57,5.45,.032,4.77,cube,0,0,0,'rug')
  for(let s of [-1,1])b(accent,-2.16,.06,-3.57+s*2.15,5.45,.014,.036)
  shade(floor,-2.15,.06,-3.93,5.44,5.15)
  const bed=group(floor),fixed=b
@@ -322,7 +357,7 @@ export function world(canvas){
  let x=-2.15+s*2.37
  b(white,-2.15+s*.81,1.34,-5.1,1.63,.97,.51,pillow,.07*s,0,-.14,'linen')
  b(accent,-2.15+s*.61,1.31,-4.57,.96,.73,.48,pillow,.09*s,.14*s,-.19,'linen')
- fixed(wood,x,.49,-5,.95,.85,.84,soft);fixed(gold,x,.61,-4.56,.25,.04,.05)
+ fixed(wood,x,.49,-5,.95,.79,.84,soft);fixed(white,x,.895,-5,.97,.048,.87,cube,0,0,0,'onyx');fixed(gold,x,.61,-4.56,.25,.04,.05)
  fixed(ebony,x,3.11,-4.98,.024,1.55,.024,cyl)
  fixed(0xffdeab,x,2.24,-4.98,.44,.46,.44,ball,0,0,0,'lit')
  for(let j=0;j<28;j++)fixed(wood,x+Math.cos(j*.2244)*.35,2.26,-4.98+Math.sin(j*.2244)*.35,.015,.64,.015)
@@ -362,7 +397,7 @@ export function world(canvas){
  const put=(...a)=>shape(feature,...a)
  const palette=[0x4d6950,0x977852,0xedd9b3,0x384a32,0x552c2b,0xdba275,0x395344,0xc08e76,0x303738,0x265978,0x7a4233,0x845538,0xc28a69,0x293935,0x264d81,0x694637,0x203557,0x176562]
  const color=palette[n]
- const screen=(x,y,z,w,h,tone)=>put(tone,x,y,z,w,h,.074,soft)
+ const screen=(x,y,z,w,h,tone)=>put(tone,x,y,z,w,h,.074,soft,0,0,0,w>3?'onyx':'')
  screen(-2.15,2.69,-5.305,4.13,1.698,color)
  const ring=(x,y,z,r,c)=>put(c,x,y,z,r,.057,r,cyl,0,0,1.571)
  const arch=(x,y,r,c)=>{for(let j=0;j<=32;j++){
@@ -394,7 +429,7 @@ export function world(canvas){
  b(wood,3.26,1.9,-5.82,4.21,3.81,.17)
  b(gold,3.2,2.29,-5.67,2.01,.12,2.01,cyl,0,0,1.57)
  b(0x658588,3.2,2.29,-5.57,1.91,.12,1.91,cyl,0,0,1.57)
- b(white,3.24,.96,-5.29,3.75,.17,.96);b(white,3.24,1.11,-5.26,1.08,.23,.77,cyl);b(gold,3.84,1.28,-5.41,.062,.51,.062,cyl)
+ b(white,3.24,.96,-5.29,3.75,.17,.96,cube,0,0,0,'onyx');b(white,3.24,1.11,-5.26,1.08,.23,.77,cyl);b(gold,3.84,1.28,-5.41,.062,.51,.062,cyl)
  b(wood,4.77,.39,-2.53,1.08,.48,3.13);b(white,4.7,.68,-2.53,1.18,.29,3.14,soft);b(white,5.13,1.03,-2.53,.39,.92,3.13,soft)
  for(let j=0;j<3;j++)b(accent,4.81,1.1,-3.5+j,.42,.72,.77,cushion,0,.21)
  b(ebony,3.14,.35,-2.39,1.01,.62,1.01,cyl);b(oak,3.14,.69,-2.39,1.41,.1,1.41,cyl);shade(floor,3.14,.035,-2.39,2.23,2.23)
@@ -452,14 +487,20 @@ export function world(canvas){
  // Reception and restaurant on opposite sides of the pool.
  const pavilions=[],team=[]
  const actors=new GLTFLoader(manager)
- const light=new T.PointLight(0xffcd92,0,8,2)
+ const light=new T.PointLight(0xffdfbd,0,8,2)
  scene.add(light)
  for(let n=0;n<2;n++){
  const lobby=group();pavilions.push(lobby);lobby.position.set(n?19:-19,-.18,14)
  const add=(...a)=>shape(lobby,...a)
  add(wood,0,0,0,7.55,.18,9,cube,0,0,0,'teak')
  add(wood,0,3.85,0,8.1,.27,9.25)
- add(white,0,1.97,-4.26,7.5,3.93,.22,cube,0,0,0,'stone')
+ add(n?0x34534a:0x47463e,0,1.97,-4.26,7.5,3.93,.22,cube,0,0,0,'onyx')
+ for(let sign of [-1,1]){
+ add(0xffc882,sign*1.12,1.97,-4.12,.039,3.65,.031,cube,0,0,0,'lit')
+ add(gold,sign*1.077,1.97,-4.12,.022,3.65,.031)
+ add(white,sign*2.46,2.1,-4.137,2.54,3.82,.032,cube,0,0,0,'split')
+ }
+ for(let d of [-1,1])add(wood,0,4.284,d*2.36,8.45,.19,4.97,cube,0,0,d*.158,'tile')
  for(let s of [-1,1]){
  for(let z of [-3.8,.3,4.12]){add(ebony,3.46*s,1.88,z,.25,3.85,.25);add(gold,3.46*s,.47,z,.28,.06,.28)}
  plant(lobby,s*2.76,.11,-2.93,1.06)
@@ -468,13 +509,15 @@ export function world(canvas){
  for(let j=0;j<20;j++)add(wood,1.83*s+.34*Math.cos(j*.314),2.88,z+.34*Math.sin(j*.314),.024,.51,.024,cyl)}
  }
  for(let j=0;j<24;j++)add(wood,-3.5+j*.3,3.67,0,.08,.14,8.9)
- add(gold,0,2.25,-4.075,1.12,.1,1.12,cyl,0,0,1.57)
- add(0x174a3c,0,2.25,-4,1.05,.11,1.05,cyl,0,0,1.57)
- for(let j=0;j<19;j++)add(gold,0,1.97+j*.027,-3.927,.3+.35*Math.sin(j*.165),.009,.02)
+ for(let k=0;k<23;k++){
+ let a=k/22*Math.PI
+ add(gold,.61*Math.cos(a),2.24+.61*Math.sin(a),-4.036,.043,.441,.072,cube,0,a-1.57)
+ }
+ for(let k=0;k<4;k++)add(gold,0,2.16-.069*k,-4.036,1.23-.13*k,.021,.062)
  if(!n){
  add(wood,0,.63,-1.25,4.44,1.13,.89)
  for(let j=0;j<72;j++)add(ebony,-2.16+j*.061,.59,-.794,.033,.97,.055)
- add(white,0,1.22,-1.25,4.64,.12,1.04,cube,0,0,0,'stone')
+ add(white,0,1.22,-1.25,4.64,.12,1.04,cube,0,0,0,'onyx')
  add(gold,0,1.115,-.758,4.46,.04,.055)
  add(0x1c2625,.84,1.432,-1.22,.49,.31,.042,cube,0,0,-.12)
  add(0x1c2625,.84,1.29,-1,.49,.03,.34)
@@ -485,9 +528,12 @@ export function world(canvas){
  }else{
  for(let s of [-1,1])for(let z of [-1.99,.76,3.19]){
  let x=s*2
- add(ebony,x,.54,z,.21,.91,.21,cyl);add(oak,x,1,z,1.52,.085,1.52,cyl)
+ add(ebony,x,.54,z,.21,.91,.21,cyl);add(0xf8e3c0,x,1,z,1.52,.085,1.52,cyl,0,0,0,'onyx');add(gold,x,.953,z,1.53,.019,1.53,cyl)
  for(let d of [-1,1]){
- add(wood,x,.35,z+d*.95,.6,.55,.58,soft);add(white,x,.66,z+d*.95,.61,.13,.58,soft);add(wood,x,.94,z+d*1.195,.61,.71,.086,soft)
+ for(let sx of [-1,1])for(let sz of [-1,1])add(ebony,x+sx*.222,.35,z+d*.95+sz*.208,.045,.51,.044,cyl,0,-.061*sx)
+ add(0x245248,x,.635,z+d*.95,.635,.17,.58,soft,0,0,0,'linen')
+ add(0x24453c,x,.954,z+d*1.195,.653,.74,.104,soft,0,0,0,'linen')
+ for(let k=0;k<8;k++)add(0x356255,x-.28+k*.08,.98,z+d*1.136,.078,.61,.089,soft,0,0,0,'linen')
  add(white,x,1.06,z+d*.48,.39,.044,.39,cyl);add(gold,x+.26,1.064,z+d*.45,.02,.02,.26)
  add(0xcc9956,x,1.097,z+d*.48,.22,.07,.22,ball)}
  add(0x284530,x,1.19,z,.14,.33,.14,cyl);add(0xffbc84,x,1.4,z,.18,.16,.18,ball)}
@@ -513,7 +559,13 @@ export function world(canvas){
  o.frustumCulled=false;o.castShadow=false;o.receiveShadow=true
  const m=o.material
  if(m.name==='Trousers')m.color.set(0x272825)
- if(m.name==='Top_shirt')m.color.set(0xfaf5e9)
+ if(m.name==='Top_shirt'){
+ m.color.set(0xe4ded3);m.normalMap=normals.linen;m.normalScale.setScalar(.22);m.roughness=.7
+ }
+ if(m.name.endsWith('_head')||m.name==='Skin_shirt'){
+ m.roughness=.59;m.color.setRGB(.91,.84,.8);m.metalness=0
+ }
+ if(m.name==='f014_body'){m.roughness=.71;m.color.setRGB(1.12,1.19,1.14)}
  m.envMapIntensity=.74
  }})
  let carry=()=>{}
@@ -603,11 +655,28 @@ export function world(canvas){
  occ+=max(0.,dot(n,delta)/max(.0001,r)-.065)*(1.-smoothstep(.015,.5,r));
  }
  vec3 col=texture2D(source,v).rgb;
+ vec3 nx=texture2D(source,v+vec2(px.x*.7,0.)).rgb;
+ vec3 mx=texture2D(source,v-vec2(px.x*.7,0.)).rgb;
+ vec3 ny=texture2D(source,v+vec2(0.,px.y*.7)).rgb;
+ vec3 my=texture2D(source,v-vec2(0.,px.y*.7)).rgb;
+ float edge=length(abs(nx-mx)+abs(ny-my));
+ col=mix(col,(nx+mx+ny+my)*.25,.39*smoothstep(.035,.4,edge));
  float mask=1.-smoothstep(18.,42.,-p.z);
- col*=mix(1.,exp(-occ*.235),mask);
+ col*=mix(1.,exp(-occ*.33),mask);
+ // Highlight roll-off and a small, depth-aware lens halo.
+ vec3 halo=vec3(0.);
+ for(int j=0;j<6;j++){
+ vec2 o=vec2(cos(float(j)*1.047),sin(float(j)*1.047))*px;
+ vec3 l=texture2D(source,v+o*4.).rgb;
+ halo+=max(l-vec3(.87),vec3(0.));
+ }
+ col+=min(halo*.022,vec3(.145));
+ col=pow(max(col,vec3(0.)),vec3(1.065))*vec3(1.03,1.,.994);
+ col+=vec3(.006,.013,.017)*exp(-3.*col.g);
+
  vec2 q=v-.5;
  col*=1.04-.38*dot(q,q);
- col=mix(vec3(dot(col,vec3(.21,.72,.07))),col,.94);
+ col=mix(vec3(dot(col,vec3(.21,.72,.07))),col,.909);
  gl_FragColor=vec4(max(col,vec3(0.)),1.);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
@@ -643,6 +712,7 @@ export function world(canvas){
  decor.forEach(([rug,c],i)=>rug.material.color.setHex(i>5?palettes[Math.floor(i/6)][i%6]:c).multiply(new T.Color().setRGB(3.1,2.14,1.4)))
  for(const [mat,i] of accents)mat.color.setHex(decor[i][1]).multiplyScalar(mat.map?2:1)
  let lastArea=-1,lastMirror=null,last=-1,prevOpen=1,prevRoom=-1,prevInside=false
+ function easeDistance(z,a,b){const u=T.MathUtils.clamp((z-a)/(b-a),0,1);return u*u*(3-2*u)}
  function frame(s,w,h,t){
  if(w!==canvas.width||h!==canvas.height)gl.setSize(w,h,false);gl.setViewport(0,0,w,h)
  time.value=t;night.value=s.night
@@ -668,17 +738,22 @@ export function world(canvas){
  idle.weight=1-k;gesture.weight=k;mixer.setTime(t*.88)
  human.rotation.y=.095*Math.sin(t*.78)+(n?-.1:.08);carry(t)
  })
- light.position.set(venueCam?(cx>0?18.2:-20.4):bay(s.room)+centers[area]-1.5,venueCam?2.85:s.room%3*H+2.81,venueCam?15.54:-2.47)
- light.intensity=venueCam?8.2:roomCam?5.8+3.4*s.night:0
+ light.position.set(venueCam?(cx>0?18.53:-20.08):bay(s.room)+centers[area]-1.5,venueCam?2.53:s.room%3*H+2.81,venueCam?(cx>0?15.87:13.64):-2.47)
+ light.intensity=venueCam?4.32:roomCam?6.65+3.4*s.night:0
  floors.forEach((f,i)=>f.visible=inside?s.room+area*6===i:(s.z>4.8||Math.floor(i/6)===area))
  roof.visible=!inside
  grounds.visible=!inside||Math.cos(s.yaw)<.55||s.pitch<-.5
  
- scene.environmentIntensity=.46-.31*s.night;skyLight.intensity=1.54-1.05*s.night;sun.intensity=3.95-3.25*s.night;sun.color.setRGB(1,.88-.62*s.night,.68-.59*s.night)
+ scene.environmentIntensity=.68-.46*s.night;skyLight.intensity=1.19-.9*s.night;sun.intensity=4.24-3.7*s.night;sun.color.setRGB(1,.784-.56*s.night,.538-.46*s.night)
+ glassDoors.forEach(({sliding,sign,idx})=>{
+ const f=s.room+area*6===idx?1-easeDistance(s.z,4.65,12.5):0
+ sliding.scale.x=1-.805*f
+ sliding.position.x=sign*5.21*(1-sliding.scale.x)
+ })
  drapes.forEach(({drape,i})=>drape.scale.x=1-.84*(i===s.room?s.open:1))
  floors.forEach((f,i)=>f.position.y=(i%3)*(H+(Math.floor(i/6)===area?s.spread*3.6:0)))
  roofs.forEach((o,i)=>{o.position.y=12.78+(i===area?s.spread*40:0);o.visible=!inside&&(i!==area||s.spread<.45)})
- if(lastArea!==area){sun.target.position.x=centers[area];sun.target.updateMatrixWorld();sun.position.x=centers[area]-12}
+ if(lastArea!==area){sun.target.position.x=centers[area];sun.target.updateMatrixWorld();sun.position.x=centers[area]-25}
  if(lastArea!==area||inside!==prevInside||prevRoom!==s.room||Math.abs(s.open-prevOpen)>.21||last!==s.spread && (s.spread===0||s.spread===1||Math.abs(last-s.spread)>.18)){gl.shadowMap.needsUpdate=true;last=s.spread;lastArea=area;prevRoom=s.room;prevOpen=s.open;prevInside=inside}
  camera.aspect=w/h;camera.position.set(cx,s.y,s.z);camera.rotation.set(s.pitch,s.yaw,0,'YXZ')
  camera.fov=s.fov+(camera.aspect<1?s.wide:0);camera.updateProjectionMatrix()
